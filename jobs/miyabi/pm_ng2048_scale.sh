@@ -18,6 +18,7 @@
 #     qsub -l select=16:mpiprocs=72:ompthreads=1 -v N=16,COND=$C jobs/miyabi/pm_ng2048_scale.sh; done
 #   追加の環境変数は EXTRA_VARS で渡す（1 つだけ）: qsub ... -v N=64,COND=gpu_pencil,EXTRA_VARS=PM_HEFFTE_ALG=p2p_plined ...
 #   まず 16 ノードを 1 回ずつ（4 本）流して動作を確かめ、ノード時間を見てから 32・64 と 3 回に広げる
+#   128・256 ノードも同じ書き方で投げられる（Miyabi-G の Max-node は 256）
 # 集計: runs/ng2048s_*/summary.txt（`## <COND> ... exit=` の行のあとに区間ごとの中央値が続く）
 . /work/gu99/u99001/Particle-Mesh/jobs/miyabi/pm_common.sh
 N=${N:?N=ノード数 を指定}; COND=${COND:?COND=gpu_slab|gpu_pencil|cpu_ffte1d|cpu_ffte2d を指定}
@@ -31,7 +32,9 @@ case $COND in
 esac
 VARS="$VARS${EXTRA_VARS:+,$EXTRA_VARS}"   # 追加の環境変数（例 EXTRA_VARS=PM_HEFFTE_ALG=p2p_plined）。qsub -v には「,」を使えないので、複数あるときは別の方法で
 T=$((72 / P))
-OUT=$PM/runs/ng2048s_${COND}_n${N}_$(date +%Y%m%d_%H%M)_${PBS_JOBID%%.*}
+# EXTRA_VARS があるときはフォルダ名に値を付けて区別する（例 PM_HEFFTE_ALG=p2p_plined → _p2p_plined）
+TAG=${EXTRA_VARS:+_${EXTRA_VARS#*=}}
+OUT=$PM/runs/ng2048s_${COND}${TAG}_n${N}_$(date +%Y%m%d_%H%M)_${PBS_JOBID%%.*}
 mkdir -p $OUT
 echo "# Ng=$NG Np=$NP nodes=$N cond=$COND fft=$FFT ppn=$P vars=$VARS" >> $OUT/summary.txt
 
@@ -54,4 +57,7 @@ mpiexec -n $((N * P)) --map-by ppr:${P}:node:PE=${T} --bind-to core \
   --ng=$NG --np=$NP --source=auto --fft=$FFT --method=2 $PM_EXTRA > $LOG 2>&1
 echo "## $COND Ng=$NG nodes=$N ppn=$P fft=$FFT exit=$?" >> $OUT/summary.txt
 sed -n '/===== Timer Results =====/,/^=====/p' $LOG | grep -v "=====" >> $OUT/summary.txt
+# チェックサム（PM_CHECKSUM=1）の先頭ステップと最終ステップを summary に残す（p2p 版と既定の一致確認用）
+echo "# checksum first" >> $OUT/summary.txt; grep "^\[checksum\]" $LOG | head -2 >> $OUT/summary.txt
+echo "# checksum last" >> $OUT/summary.txt;  grep "^\[checksum\]" $LOG | tail -2 >> $OUT/summary.txt
 echo "summary: $OUT/summary.txt"

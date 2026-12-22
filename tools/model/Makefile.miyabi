@@ -1,0 +1,23 @@
+# 性能モデル用のベンチマーク（Miyabi-G）
+#   module load nvidia/25.9 nv-hpcx/25.9 のあとで: make -f tools/model/Makefile.miyabi
+CUDA_DIR  = $(or $(NVHPC_CUDA_HOME),/work/opt/local/aarch64/cores/nvidia/25.9/Linux_aarch64/25.9/cuda/13.0)
+CUDA_INC  = $(firstword $(wildcard $(CUDA_DIR)/include $(CUDA_DIR)/targets/sbsa-linux/include))
+CUDA_LIB  = $(firstword $(wildcard $(CUDA_DIR)/lib64 $(CUDA_DIR)/targets/sbsa-linux/lib))
+NVHPC_DIR = $(or $(NVHPC_ROOT),/work/opt/local/aarch64/cores/nvidia/25.9/Linux_aarch64/25.9)
+MATH_INC  = $(firstword $(wildcard $(NVHPC_DIR)/math_libs/13.0/include $(NVHPC_DIR)/math_libs/include))
+MATH_LIB  = $(firstword $(wildcard $(NVHPC_DIR)/math_libs/13.0/lib64 $(NVHPC_DIR)/math_libs/lib64))
+NVCC      = $(CUDA_DIR)/bin/nvcc
+
+all: commbench_gpu commbench_host cufft_local_bench
+
+commbench_gpu: tools/model/commbench.cpp
+	mpicxx -O2 -DUSE_CUDA -I$(CUDA_INC) -o $@ $< -L$(CUDA_LIB) -Wl,-rpath,$(CUDA_LIB) -lcudart
+
+commbench_host: tools/model/commbench.cpp
+	mpicxx -O2 -o $@ $<
+
+cufft_local_bench: tools/model/cufft_local_bench.cu
+	$(NVCC) -O2 -arch=sm_90 -I$(MATH_INC) -o $@ $< -L$(MATH_LIB) -Xlinker -rpath,$(MATH_LIB) -lcufft
+
+clean:
+	rm -f commbench_gpu commbench_host cufft_local_bench

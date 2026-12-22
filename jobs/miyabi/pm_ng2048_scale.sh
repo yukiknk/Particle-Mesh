@@ -19,7 +19,8 @@
 #   追加の環境変数は EXTRA_VARS で渡す（1 つだけ）: qsub ... -v N=64,COND=gpu_pencil,EXTRA_VARS=PM_HEFFTE_ALG=p2p_plined ...
 #   まず 16 ノードを 1 回ずつ（4 本）流して動作を確かめ、ノード時間を見てから 32・64 と 3 回に広げる
 #   128・256 ノードも同じ書き方で投げられる（Miyabi-G の Max-node は 256）
-# 集計: runs/ng2048s_*/summary.txt（`## <COND> ... exit=` の行のあとに区間ごとの中央値が続く）
+# 性能モデルの確認用に Ng=1024・Np=512³ でも流せる: -v N=16,COND=gpu_slab,NG=1024,NP=512
+# 集計: runs/ng${NG}s_*/summary.txt（`## <COND> ... exit=` の行のあとに区間ごとの中央値が続く）
 . /work/gu99/u99001/Particle-Mesh/jobs/miyabi/pm_common.sh
 N=${N:?N=ノード数 を指定}; COND=${COND:?COND=gpu_slab|gpu_pencil|cpu_ffte1d|cpu_ffte2d を指定}
 NG=${NG:-2048}; NP=${NP:-1024}
@@ -34,7 +35,8 @@ VARS="$VARS${EXTRA_VARS:+,$EXTRA_VARS}"   # 追加の環境変数（例 EXTRA_VA
 T=$((72 / P))
 # EXTRA_VARS があるときはフォルダ名に値を付けて区別する（例 PM_HEFFTE_ALG=p2p_plined → _p2p_plined）
 TAG=${EXTRA_VARS:+_${EXTRA_VARS#*=}}
-OUT=$PM/runs/ng2048s_${COND}${TAG}_n${N}_$(date +%Y%m%d_%H%M)_${PBS_JOBID%%.*}
+# フォルダ名にメッシュ数を入れる（Ng=2048 は従来どおり ng2048s_）
+OUT=$PM/runs/ng${NG}s_${COND}${TAG}_n${N}_$(date +%Y%m%d_%H%M)_${PBS_JOBID%%.*}
 mkdir -p $OUT
 echo "# Ng=$NG Np=$NP nodes=$N cond=$COND fft=$FFT ppn=$P vars=$VARS" >> $OUT/summary.txt
 

@@ -7,3 +7,8 @@ fftw_wisdom_*.dat
 old/
 kokkos/build/
 kokkos/build.log
+
+# 性能モデル用ベンチマークのバイナリ
+commbench_gpu
+commbench_host
+cufft_local_bench

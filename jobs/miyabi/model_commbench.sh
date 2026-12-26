@@ -13,6 +13,7 @@
 # 投入（N はノード数。16・32・64・128）:
 #   for N in 16 32 64 128; do for M in gpu cpu; do
 #     qsub -l select=$N:mpiprocs=72:ompthreads=1 -v N=$N,MODE=$M jobs/miyabi/model_commbench.sh; done; done
+#   DENSE_V=1 を付けると、同じ量を MPI_Alltoallv でも測る（heFFTe の転置と同じ関数）: -v N=128,MODE=gpu,DENSE_V=1
 # 結果: runs/model_comm_<MODE>_n<N>_*/commbench.txt
 module load nvidia/25.9 nv-hpcx/25.9
 PM=/work/gu99/u99001/Particle-Mesh
@@ -31,6 +32,6 @@ OUT=$PM/runs/model_comm_${MODE}_n${N}_$(date +%Y%m%d_%H%M)_${PBS_JOBID%%.*}
 mkdir -p $OUT
 echo "# nodes=$N ppn=$PPN P=$P mode=$MODE subs=$SUBS sparse=$SPARSE" > $OUT/commbench.txt
 mpiexec -n $P --map-by ppr:${PPN}:node:PE=$((72 / PPN)) --bind-to core \
-  $BIN --subs "$SUBS" --sparse "$SPARSE" --reps 5 >> $OUT/commbench.txt 2>&1
+  $BIN --subs "$SUBS" --sparse "$SPARSE" --reps 5 ${DENSE_V:+--dense-v} >> $OUT/commbench.txt 2>&1
 echo "# exit=$?" >> $OUT/commbench.txt
 echo "result: $OUT/commbench.txt"

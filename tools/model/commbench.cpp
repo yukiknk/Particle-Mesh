@@ -1,6 +1,7 @@
 // 性能モデル用の通信ベンチマーク（Miyabi-G）
 //   pingpong : 2 プロセス間の往復から 1 回の通信の時間（遅延 alpha と帯域 B）を求める
 //   alltoall : k プロセスの集団（world を連番で k 個ずつに分割）で MPI_Alltoall の時間を測る
+//   alltoallv: alltoall と同じ集団・同じ量を MPI_Alltoallv で送る（heFFTe の転置と同じ関数。--dense-v のとき）
 //   sparse   : world で各プロセスが m 個の相手（rank+1..rank+m）にだけ送る MPI_Alltoallv の時間を測る
 //              （データ変換の通信の「相手の数 m」に対応）
 // 時間は各試行で集団内の最大値をとり、試行の中央値を出す。
@@ -58,9 +59,10 @@ static double cmax(double t, MPI_Comm comm) { double m; MPI_Allreduce(&t, &m, 1,
 int main(int argc, char** argv) {
     MPI_Init(&argc, &argv);
     int rank, size; MPI_Comm_rank(MPI_COMM_WORLD, &rank); MPI_Comm_size(MPI_COMM_WORLD, &size);
-    std::vector<long> subs, sparse; size_t max_buf = 2ull << 30; int reps = 5;
+    std::vector<long> subs, sparse; size_t max_buf = 2ull << 30; int reps = 5; bool dense_v = false;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--gpu")) g_gpu = true;
+        else if (!std::strcmp(argv[i], "--dense-v")) dense_v = true;
         else if (!std::strcmp(argv[i], "--subs") && i + 1 < argc) subs = parse_list(argv[++i]);
         else if (!std::strcmp(argv[i], "--sparse") && i + 1 < argc) sparse = parse_list(argv[++i]);
         else if (!std::strcmp(argv[i], "--max-buf") && i + 1 < argc) max_buf = std::strtoull(argv[++i], nullptr, 10);
@@ -124,6 +126,19 @@ int main(int argc, char** argv) {
                 if (it >= 0) ts.push_back(t);
             }
             if (rank == 0) { std::printf("alltoall k=%ld bytes_per_peer=%zu t=%.6e\n", k, s, median(ts)); std::fflush(stdout); }
+            if (dense_v) {   // 同じ量を Alltoallv で
+                std::vector<int> cnt(k, (int)s), dsp(k);
+                for (long r = 0; r < k; ++r) dsp[r] = (int)(r * s);
+                std::vector<double> tv;
+                for (int it = -1; it < reps; ++it) {
+                    MPI_Barrier(MPI_COMM_WORLD);
+                    double t0 = MPI_Wtime();
+                    MPI_Alltoallv(sb, cnt.data(), dsp.data(), MPI_BYTE, rb, cnt.data(), dsp.data(), MPI_BYTE, comm);
+                    double t = cmax(MPI_Wtime() - t0, MPI_COMM_WORLD);
+                    if (it >= 0) tv.push_back(t);
+                }
+                if (rank == 0) { std::printf("alltoallv k=%ld bytes_per_peer=%zu t=%.6e\n", k, s, median(tv)); std::fflush(stdout); }
+            }
         }
         buf_free(sb); buf_free(rb); MPI_Comm_free(&comm);
     }
